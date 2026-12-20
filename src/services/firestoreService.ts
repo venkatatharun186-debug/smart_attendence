@@ -1728,12 +1728,12 @@ export async function initializeCampusCatalog(
       ...rooms.map((r) => getDoc(doc(db, 'classrooms', r.id))),
     ]);
 
-    const batch = writeBatch(db);
     let createdCount = 0;
     let existingCount = 0;
 
+    // Commit in dependency order so Firestore exists() rules see parent docs
     if (!deptSnap.exists()) {
-      batch.set(doc(db, 'departments', deptId), {
+      await setDoc(doc(db, 'departments', deptId), {
         departmentName: 'Computer Science & Engineering',
         departmentCode: 'CSE',
         status: 'ACTIVE',
@@ -1744,8 +1744,11 @@ export async function initializeCampusCatalog(
       existingCount += 1;
     }
 
+    const tier2Batch = writeBatch(db);
+    let tier2Count = 0;
+
     if (!clsSnap.exists()) {
-      batch.set(doc(db, 'classes', classId), {
+      tier2Batch.set(doc(db, 'classes', classId), {
         departmentId: deptId,
         year: 3,
         semester: 5,
@@ -1754,13 +1757,14 @@ export async function initializeCampusCatalog(
         createdAt: serverTimestamp(),
       });
       createdCount += 1;
+      tier2Count += 1;
     } else {
       existingCount += 1;
     }
 
     rooms.forEach((r, idx) => {
       if (!roomSnaps[idx].exists()) {
-        batch.set(doc(db, 'classrooms', r.id), {
+        tier2Batch.set(doc(db, 'classrooms', r.id), {
           roomName: r.roomName,
           floor: r.floor,
           departmentId: deptId,
@@ -1776,13 +1780,14 @@ export async function initializeCampusCatalog(
           updatedAt: serverTimestamp(),
         });
         createdCount += 1;
+        tier2Count += 1;
       } else {
         existingCount += 1;
       }
     });
 
     if (!facSnap.exists()) {
-      batch.set(doc(db, 'faculty', facId), {
+      tier2Batch.set(doc(db, 'faculty', facId), {
         uid: adminUid,
         facultyCode: 'FAC001',
         fullName: 'Dr. Anita Rao',
@@ -1792,28 +1797,38 @@ export async function initializeCampusCatalog(
         updatedAt: serverTimestamp(),
       });
       createdCount += 1;
+      tier2Count += 1;
     } else {
       existingCount += 1;
     }
 
     if (!facPrivSnap.exists()) {
-      batch.set(doc(db, 'faculty', facId, 'private', 'contact'), {
+      tier2Batch.set(doc(db, 'faculty', facId, 'private', 'contact'), {
         email: adminEmail || 'anita.rao@vericampus.edu',
         updatedAt: serverTimestamp(),
       });
+      tier2Count += 1;
     }
 
     if (!facMapSnap.exists()) {
-      batch.set(doc(db, 'faculty_by_uid', adminUid), {
+      tier2Batch.set(doc(db, 'faculty_by_uid', adminUid), {
         entityId: facId,
         departmentId: deptId,
         uid: adminUid,
         updatedAt: serverTimestamp(),
       });
+      tier2Count += 1;
     }
 
+    if (tier2Count > 0) {
+      await tier2Batch.commit();
+    }
+
+    const tier3Batch = writeBatch(db);
+    let tier3Count = 0;
+
     if (!subJavaSnap.exists()) {
-      batch.set(doc(db, 'subjects', 'sub_JAVA'), {
+      tier3Batch.set(doc(db, 'subjects', 'sub_JAVA'), {
         subjectName: 'Java Programming',
         subjectCode: 'CS501',
         facultyId: facId,
@@ -1821,12 +1836,13 @@ export async function initializeCampusCatalog(
         createdAt: serverTimestamp(),
       });
       createdCount += 1;
+      tier3Count += 1;
     } else {
       existingCount += 1;
     }
 
     if (!subOsSnap.exists()) {
-      batch.set(doc(db, 'subjects', 'sub_OS'), {
+      tier3Batch.set(doc(db, 'subjects', 'sub_OS'), {
         subjectName: 'Operating Systems',
         subjectCode: 'CS502',
         facultyId: facId,
@@ -1834,12 +1850,20 @@ export async function initializeCampusCatalog(
         createdAt: serverTimestamp(),
       });
       createdCount += 1;
+      tier3Count += 1;
     } else {
       existingCount += 1;
     }
 
+    if (tier3Count > 0) {
+      await tier3Batch.commit();
+    }
+
+    const tier4Batch = writeBatch(db);
+    let tier4Count = 0;
+
     if (!ttJavaSnap.exists()) {
-      batch.set(doc(db, 'timetable', 'tt_JAVA_MON'), {
+      tier4Batch.set(doc(db, 'timetable', 'tt_JAVA_MON'), {
         subjectId: 'sub_JAVA',
         classroomId: 'room_F101',
         facultyId: facId,
@@ -1850,12 +1874,13 @@ export async function initializeCampusCatalog(
         createdAt: serverTimestamp(),
       });
       createdCount += 1;
+      tier4Count += 1;
     } else {
       existingCount += 1;
     }
 
     if (!ttOsSnap.exists()) {
-      batch.set(doc(db, 'timetable', 'tt_OS_TUE'), {
+      tier4Batch.set(doc(db, 'timetable', 'tt_OS_TUE'), {
         subjectId: 'sub_OS',
         classroomId: 'room_F102',
         facultyId: facId,
@@ -1866,12 +1891,13 @@ export async function initializeCampusCatalog(
         createdAt: serverTimestamp(),
       });
       createdCount += 1;
+      tier4Count += 1;
     } else {
       existingCount += 1;
     }
 
-    if (createdCount > 0) {
-      await batch.commit();
+    if (tier4Count > 0) {
+      await tier4Batch.commit();
     }
 
     await logAuditAction({
