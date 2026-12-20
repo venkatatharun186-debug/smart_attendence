@@ -681,15 +681,7 @@ async function startServer() {
       expiresAt,
     });
 
-    const qrPayload = JSON.stringify({
-      v: 1,
-      type: 'VERICAMPUS_QR',
-      qrId,
-      sessionId,
-      classId,
-      token,
-      expiresAt,
-    });
+    const qrPayload = shortCode;
 
     activeQrSessions.set(qrId, {
       qrId,

@@ -229,7 +229,7 @@ service cloud.firestore {
         isValidId(data.subjectId) &&
         data.status in ['PRESENT', 'ABSENT', 'EXCUSED'] &&
         data.verificationStatus in ['VERIFIED', 'MANUAL_OVERRIDE', 'REJECTED'] &&
-        (!('verificationReceipt' in data) || (data.verificationReceipt is string && data.verificationReceipt.size() <= 512)) &&
+        (!('verificationReceipt' in data) || (data.verificationReceipt is string && data.verificationReceipt.size() <= 2048)) &&
         (!('correctionReason' in data) || (data.correctionReason is string && data.correctionReason.size() <= 300)) &&
         (!('correctedBy' in data) || (data.correctedBy is string && data.correctedBy.size() <= 128)) &&
         data.markedAt is timestamp &&
