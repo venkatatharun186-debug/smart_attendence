@@ -1,12 +1,12 @@
 {
-  "projectId": "ornate-arch-sfx4d",
-  "appId": "1:287260923470:web:aab10280060b1fbbc5d51f",
-  "apiKey": "AIzaSyDwXjnptHhZoGjyzDYg-SqOYeYX-6HXyRc",
-  "authDomain": "ornate-arch-sfx4d.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-ec656a7c-4c99-4bea-9084-23effe2088a3",
-  "storageBucket": "ornate-arch-sfx4d.firebasestorage.app",
-  "messagingSenderId": "287260923470",
-  "measurementId": "",
-  "oAuthClientId": "287260923470-sr2h9k22f1onstlf47s7l1vkfiloq4nf.apps.googleusercontent.com",
+  "projectId": "attendence-17a35",
+  "appId": "1:33586995237:web:2ce90c8cb2250a0b0f1fcc",
+  "apiKey": "AIzaSyBCgE1C6KeFT2gtXxtm-8Hpdti-w8BXf3M",
+  "authDomain": "attendence-17a35.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "attendence-17a35.firebasestorage.app",
+  "messagingSenderId": "33586995237",
+  "measurementId": "G-0QHV6LDB6E",
+  "oAuthClientId": "",
   "recaptchaSiteKey": ""
 }
