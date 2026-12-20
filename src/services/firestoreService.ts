@@ -1802,30 +1802,30 @@ export async function initializeCampusCatalog(
       existingCount += 1;
     }
 
-    if (!facPrivSnap.exists()) {
-      tier2Batch.set(doc(db, 'faculty', facId, 'private', 'contact'), {
-        email: adminEmail || 'anita.rao@vericampus.edu',
-        updatedAt: serverTimestamp(),
-      });
-      tier2Count += 1;
-    }
-
-    if (!facMapSnap.exists()) {
-      tier2Batch.set(doc(db, 'faculty_by_uid', adminUid), {
-        entityId: facId,
-        departmentId: deptId,
-        uid: adminUid,
-        updatedAt: serverTimestamp(),
-      });
-      tier2Count += 1;
-    }
-
     if (tier2Count > 0) {
       await tier2Batch.commit();
     }
 
     const tier3Batch = writeBatch(db);
     let tier3Count = 0;
+
+    if (!facPrivSnap.exists()) {
+      tier3Batch.set(doc(db, 'faculty', facId, 'private', 'contact'), {
+        email: adminEmail || 'anita.rao@vericampus.edu',
+        updatedAt: serverTimestamp(),
+      });
+      tier3Count += 1;
+    }
+
+    if (!facMapSnap.exists()) {
+      tier3Batch.set(doc(db, 'faculty_by_uid', adminUid), {
+        entityId: facId,
+        departmentId: deptId,
+        uid: adminUid,
+        updatedAt: serverTimestamp(),
+      });
+      tier3Count += 1;
+    }
 
     if (!subJavaSnap.exists()) {
       tier3Batch.set(doc(db, 'subjects', 'sub_JAVA'), {
