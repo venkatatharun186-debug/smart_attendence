@@ -111,6 +111,7 @@ export async function bootstrapInitialAdmin(
     });
     await batch.commit();
 
+    currentStep = 'write_audit_log';
     await logAuditAction({
       actorUid: uid,
       actorEmail: email,
@@ -215,7 +216,8 @@ export async function grantAdminRole(data: {
     });
     const actor = auth.currentUser;
     if (actor) {
-      await logAuditAction({
+      currentStep = 'write_audit_log';
+    await logAuditAction({
         actorUid: actor.uid,
         actorEmail: actor.email || '',
         action: 'GRANT_ADMIN_ROLE',
@@ -1433,6 +1435,7 @@ export async function manualCorrectAttendance(data: {
         updatedAt: serverTimestamp(),
       });
     }
+    currentStep = 'write_audit_log';
     await logAuditAction({
       actorUid,
       actorEmail,
@@ -1548,6 +1551,7 @@ export async function finalizeSessionAbsentStudents(data: {
       await batch.commit();
     }
 
+    currentStep = 'write_audit_log';
     await logAuditAction({
       actorUid,
       actorEmail,
@@ -1693,6 +1697,7 @@ export async function initializeCampusCatalog(
   adminUid: string,
   adminEmail: string,
 ): Promise<{ createdCount: number; existingCount: number }> {
+  let currentStep = 'read_existing';
   try {
     const deptId = 'dept_CSE';
     const classId = 'cls_CSE_3_5_A';
@@ -1733,6 +1738,7 @@ export async function initializeCampusCatalog(
 
     // Commit in dependency order so Firestore exists() rules see parent docs
     if (!deptSnap.exists()) {
+      currentStep = 'write_departments';
       await setDoc(doc(db, 'departments', deptId), {
         departmentName: 'Computer Science & Engineering',
         departmentCode: 'CSE',
@@ -1803,6 +1809,7 @@ export async function initializeCampusCatalog(
     }
 
     if (tier2Count > 0) {
+      currentStep = 'write_tier2_classes_rooms_faculty';
       await tier2Batch.commit();
     }
 
@@ -1856,6 +1863,7 @@ export async function initializeCampusCatalog(
     }
 
     if (tier3Count > 0) {
+      currentStep = 'write_tier3_faculty_private_and_subjects';
       await tier3Batch.commit();
     }
 
@@ -1897,9 +1905,11 @@ export async function initializeCampusCatalog(
     }
 
     if (tier4Count > 0) {
+      currentStep = 'write_tier4_timetable';
       await tier4Batch.commit();
     }
 
+    currentStep = 'write_audit_log';
     await logAuditAction({
       actorUid: adminUid,
       actorEmail: adminEmail,
@@ -1911,6 +1921,6 @@ export async function initializeCampusCatalog(
 
     return { createdCount, existingCount };
   } catch (error) {
-    handleFirestoreError(error, OperationType.WRITE, 'campus_catalog');
+    handleFirestoreError(error, OperationType.WRITE, `campus_catalog:${currentStep}`);
   }
 }
