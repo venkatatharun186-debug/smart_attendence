@@ -111,7 +111,6 @@ export async function bootstrapInitialAdmin(
     });
     await batch.commit();
 
-    currentStep = 'write_audit_log';
     await logAuditAction({
       actorUid: uid,
       actorEmail: email,
@@ -216,7 +215,6 @@ export async function grantAdminRole(data: {
     });
     const actor = auth.currentUser;
     if (actor) {
-      currentStep = 'write_audit_log';
     await logAuditAction({
         actorUid: actor.uid,
         actorEmail: actor.email || '',
@@ -1435,7 +1433,6 @@ export async function manualCorrectAttendance(data: {
         updatedAt: serverTimestamp(),
       });
     }
-    currentStep = 'write_audit_log';
     await logAuditAction({
       actorUid,
       actorEmail,
@@ -1551,7 +1548,6 @@ export async function finalizeSessionAbsentStudents(data: {
       await batch.commit();
     }
 
-    currentStep = 'write_audit_log';
     await logAuditAction({
       actorUid,
       actorEmail,
