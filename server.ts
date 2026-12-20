@@ -73,7 +73,7 @@ function readFirestoreNumber(field: { doubleValue?: number; integerValue?: strin
 }
 
 async function verifyCallerIsAdmin(uid: string, email: string | undefined, rawToken: string): Promise<boolean> {
-  if (email?.toLowerCase() === 'harikam500@gmail.com') return true;
+  if (email?.toLowerCase() === 'venkatatharun186@gmail.com') return true;
   try {
     const url = `https://firestore.googleapis.com/v1/projects/${firebaseConfig.projectId}/databases/${firebaseConfig.firestoreDatabaseId}/documents/admins/${encodeURIComponent(uid)}`;
     const res = await fetch(url, {

@@ -86,7 +86,7 @@ export async function ensureBootstrapAdminRecord(
     }
     await batch.commit();
   } catch {
-    // Non-blocking: primary harikam500@gmail.com email rule still grants admin access
+    // Non-blocking: primary venkatatharun186@gmail.com email rule still grants admin access
   }
 }
 
@@ -130,7 +130,7 @@ export async function resolveUserRoles(
   displayName?: string | null,
 ) {
   try {
-    const isBootstrapEmail = email?.toLowerCase() === 'harikam500@gmail.com';
+    const isBootstrapEmail = email?.toLowerCase() === 'venkatatharun186@gmail.com';
     const [adminSnap, facultyLookupSnap, studentLookupSnap, bootstrapSnap] =
       await Promise.all([
         getDoc(doc(db, 'admins', uid)).catch(() => null),
