@@ -871,6 +871,55 @@ async function startServer() {
     });
   });
 
+  // Geofencing verification endpoint (Haversine distance in meters)
+  app.post('/api/qr/verify-geofence', requireFirebaseAuth, rateLimit(30, 60_000), (req: AuthRequest, res) => {
+    const { studentLat, studentLng, classLat, classLng, radiusMeters } = req.body as {
+      studentLat?: number;
+      studentLng?: number;
+      classLat?: number;
+      classLng?: number;
+      radiusMeters?: number;
+    };
+
+    if (
+      typeof studentLat !== 'number' ||
+      typeof studentLng !== 'number' ||
+      typeof classLat !== 'number' ||
+      typeof classLng !== 'number'
+    ) {
+      res.status(400).json({ verified: false, error: 'Valid student and classroom GPS coordinates are required.' });
+      return;
+    }
+
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const R = 6371000; // Earth radius in meters
+    const dLat = toRad(classLat - studentLat);
+    const dLng = toRad(classLng - studentLng);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(studentLat)) * Math.cos(toRad(classLat)) *
+      Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    const distanceMeters = Math.round(R * c);
+    const allowedRadius = typeof radiusMeters === 'number' && radiusMeters > 0 ? radiusMeters : 50;
+
+    if (distanceMeters > allowedRadius) {
+      res.status(403).json({
+        verified: false,
+        distanceMeters,
+        radiusMeters: allowedRadius,
+        error: `Outside classroom geofence (${distanceMeters}m away; must be within ${allowedRadius}m).`,
+      });
+      return;
+    }
+
+    res.json({
+      verified: true,
+      distanceMeters,
+      radiusMeters: allowedRadius,
+    });
+  });
+
   // Two-Way QR + Face Verification endpoint
   app.post('/api/qr/verify-face', requireFirebaseAuth, rateLimit(30, 60_000), async (req: AuthRequest, res) => {
     if (req.rawToken) {

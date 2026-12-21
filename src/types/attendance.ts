@@ -54,6 +54,9 @@ export interface Classroom {
   major: number;
   minor: number;
   rssiThreshold: number;
+  latitude?: number;
+  longitude?: number;
+  geofenceRadiusMeters?: number;
   status: 'ACTIVE' | 'MAINTENANCE' | 'INACTIVE';
   createdAt?: unknown;
   updatedAt?: unknown;

@@ -15,6 +15,7 @@ import {
 import { authFetch } from '../lib/firebase';
 import {
   getStudentFaceEmbedding,
+  listClassrooms,
   markVerifiedAttendanceRecord,
 } from '../services/firestoreService';
 import {
@@ -103,6 +104,7 @@ export function StudentQrScannerModal({
           sessionId?: string;
           classId?: string;
           subjectId?: string;
+          classroomId?: string;
           verifiedAt?: string;
           verificationReceipt?: string;
           error?: string;
@@ -118,6 +120,57 @@ export function StudentQrScannerModal({
           throw new Error(
             json.error || 'QR code expired (30-second limit) or is invalid.',
           );
+        }
+
+        // Geofence verification (if classroom has GPS coordinates configured)
+        if (json.classroomId) {
+          const allRooms = await listClassrooms().catch(() => []);
+          const room = allRooms.find((r) => r.id === json.classroomId);
+          if (
+            room &&
+            typeof room.latitude === 'number' &&
+            typeof room.longitude === 'number'
+          ) {
+            if (!('geolocation' in navigator)) {
+              throw new Error(
+                'GPS location is not supported on this device/browser.',
+              );
+            }
+            const position = await new Promise<GeolocationPosition>(
+              (resolve, reject) => {
+                navigator.geolocation.getCurrentPosition(resolve, reject, {
+                  enableHighAccuracy: true,
+                  timeout: 10_000,
+                  maximumAge: 0,
+                });
+              },
+            ).catch(() => {
+              throw new Error(
+                'Location permission denied or unavailable. Please allow GPS access to verify you are inside the classroom.',
+              );
+            });
+
+            const geoRes = await authFetch('/api/qr/verify-geofence', {
+              method: 'POST',
+              body: JSON.stringify({
+                studentLat: position.coords.latitude,
+                studentLng: position.coords.longitude,
+                classLat: room.latitude,
+                classLng: room.longitude,
+                radiusMeters: room.geofenceRadiusMeters || 50,
+              }),
+            });
+            const geoJson = (await geoRes.json()) as {
+              verified?: boolean;
+              error?: string;
+            };
+            if (!geoRes.ok || !geoJson.verified) {
+              throw new Error(
+                geoJson.error ||
+                  'You are outside the classroom geofence area.',
+              );
+            }
+          }
         }
 
         // Fetch student's enrolled face template for two-way verification
