@@ -210,13 +210,13 @@ function PortalSelector() {
             <div className="text-center max-w-2xl mx-auto space-y-3">
               <p className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-blue-500/10 border border-blue-500/30 text-xs font-medium text-blue-300">
                 <QrCode className="w-3.5 h-3.5" />
-                15-Second Dynamic QR Attendance · Asia/Kolkata Time
+                30-Second Dynamic QR Attendance · Asia/Kolkata Time
               </p>
               <h1 className="text-3xl sm:text-5xl font-bold tracking-tight text-white">
                 Select Your Dashboard
               </h1>
               <p className="text-sm sm:text-base text-slate-400 leading-relaxed">
-                Student, Faculty, and Administrator portals are now separated into dedicated dashboards. Faculty generate a QR code valid for <strong>15 seconds</strong> — students who scan in time are marked <strong>PRESENT</strong>, and all others are automatically marked <strong>ABSENT</strong>.
+                Student, Faculty, and Administrator portals are now separated into dedicated dashboards. Faculty generate a QR code valid for <strong>30 seconds</strong> — students who scan in time are marked <strong>PRESENT</strong>, and all others are automatically marked <strong>ABSENT</strong>.
               </p>
             </div>
 
@@ -250,7 +250,7 @@ function PortalSelector() {
                   <div>
                     <h2 className="text-xl font-bold text-white">Student Dashboard</h2>
                     <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
-                      Scan your teacher&apos;s live 15-second QR code (or enter the 6-digit code) to mark attendance, view timetable, and track history.
+                      Scan your teacher&apos;s live 30-second QR code (or enter the 6-digit code) to mark attendance, view timetable, and track history.
                     </p>
                   </div>
                 </div>
@@ -296,7 +296,7 @@ function PortalSelector() {
                   <div>
                     <h2 className="text-xl font-bold text-white">Faculty Dashboard</h2>
                     <p className="text-xs text-slate-400 mt-1.5 leading-relaxed">
-                      Create class sessions, generate 15-second QR codes, auto-mark absent students when time expires, audit classes, and export CSVs.
+                      Create class sessions, generate 30-second QR codes, auto-mark absent students when time expires, audit classes, and export CSVs.
                     </p>
                   </div>
                 </div>
@@ -451,7 +451,7 @@ function AppRoutes() {
           <DashboardShell
             role="student"
             title="Student Dashboard"
-            subtitle="15s QR attendance scanner, timetable, attendance history & profile"
+            subtitle="30s QR attendance scanner, timetable, attendance history & profile"
             accentClass="border-cyan-500/25"
             badgeClass="bg-cyan-500/15 border-cyan-500/35 text-cyan-300"
             icon={<GraduationCap className="w-5 h-5" />}
@@ -468,7 +468,7 @@ function AppRoutes() {
           <DashboardShell
             role="faculty"
             title="Faculty Dashboard"
-            subtitle="15-second QR generator, live roll call, auto-absent & CSV export"
+            subtitle="30-second QR generator, live roll call, auto-absent & CSV export"
             accentClass="border-emerald-500/25"
             badgeClass="bg-emerald-500/15 border-emerald-500/35 text-emerald-300"
             icon={<UserCheck className="w-5 h-5" />}

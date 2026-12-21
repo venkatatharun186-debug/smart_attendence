@@ -49,7 +49,7 @@ export function FacultyQrModal({
   const [generating, setGenerating] = useState(false);
   const [qrState, setQrState] = useState<GeneratedQrState | null>(null);
   const [qrImageUrl, setQrImageUrl] = useState<string | null>(null);
-  const [remainingMs, setRemainingMs] = useState<number>(15_000);
+  const [remainingMs, setRemainingMs] = useState<number>(30_000);
   const [expired, setExpired] = useState(false);
   const [presentIds, setPresentIds] = useState<string[]>([]);
   const [finalizing, setFinalizing] = useState(false);
@@ -78,6 +78,10 @@ export function FacultyQrModal({
           classId: session.classId,
           subjectId: session.subjectId,
           classroomId: session.classroomId,
+          sessionDate: session.sessionDate,
+          startTime: session.startTime,
+          endTime: session.endTime,
+          status: session.status,
         }),
       });
       const json = (await res.json()) as GeneratedQrState & { error?: string };
@@ -110,7 +114,7 @@ export function FacultyQrModal({
     void generateNewQr();
   }, [generateNewQr]);
 
-  // High-frequency countdown timer + auto-mark-absent when 15s window expires
+  // High-frequency countdown timer + auto-mark-absent when 30s window expires
   useEffect(() => {
     if (!qrState || expired) return;
 
@@ -174,7 +178,7 @@ export function FacultyQrModal({
   }, [qrState, expired]);
 
   const secondsLeft = Math.ceil(remainingMs / 1000);
-  const progressPct = Math.min(100, Math.max(0, (remainingMs / 15_000) * 100));
+  const progressPct = Math.min(100, Math.max(0, (remainingMs / 30_000) * 100));
   const totalStudents = classStudents.length;
 
   const barColor = expired
@@ -192,7 +196,7 @@ export function FacultyQrModal({
           <div>
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-emerald-400 uppercase tracking-wider">
               <QrCode className="w-3.5 h-3.5" />
-              15-Second Live QR Attendance
+              30-Second Live QR Attendance
             </div>
             <h2 className="text-xl font-bold text-white mt-0.5">
               {subject?.subjectName || session.subjectId}
@@ -253,7 +257,7 @@ export function FacultyQrModal({
           {generating ? (
             <div className="h-[260px] flex flex-col items-center justify-center gap-3 text-xs text-slate-300">
               <Loader2 className="w-8 h-8 animate-spin text-emerald-400" />
-              <span>Generating secure 15-second QR code...</span>
+              <span>Generating secure 30-second QR code...</span>
             </div>
           ) : qrImageUrl ? (
             <div className="relative">
@@ -264,7 +268,7 @@ export function FacultyQrModal({
               >
                 <img
                   src={qrImageUrl}
-                  alt="Attendance QR Code valid for 15 seconds"
+                  alt="Attendance QR Code valid for 30 seconds"
                   className="w-60 h-60 block"
                 />
               </div>
@@ -274,7 +278,7 @@ export function FacultyQrModal({
                     QR EXPIRED
                   </div>
                   <p className="text-xs text-rose-100 font-medium">
-                    15-second attendance window closed
+                    30-second attendance window closed
                   </p>
                 </div>
               )}
@@ -284,7 +288,7 @@ export function FacultyQrModal({
           {qrState && !expired && (
             <div className="text-center space-y-1">
               <p className="text-[11px] text-slate-400 uppercase tracking-wider">
-                Backup 6-Digit Code (valid 15s)
+                Backup 6-Digit Code (valid 30s)
               </p>
               <p className="text-2xl font-mono font-bold tracking-[0.25em] text-emerald-300 tabular-nums">
                 {qrState.shortCode}
@@ -298,7 +302,7 @@ export function FacultyQrModal({
           <div className="p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center gap-3 text-xs text-amber-200">
             <Loader2 className="w-4 h-4 animate-spin shrink-0" />
             <span>
-              15 seconds elapsed — automatically marking non-scanned students as ABSENT...
+              30 seconds elapsed — automatically marking non-scanned students as ABSENT...
             </span>
           </div>
         ) : summary ? (
@@ -326,7 +330,7 @@ export function FacultyQrModal({
           <div className="flex items-center justify-between px-4 py-3 rounded-xl bg-[#111C33] border border-slate-800 text-xs">
             <span className="flex items-center gap-2 text-slate-300">
               <Users className="w-4 h-4 text-emerald-400" />
-              Students scanned in this 15s window
+              Students scanned in this 30s window
             </span>
             <span className="font-mono font-bold text-white tabular-nums">
               {presentIds.length} / {totalStudents}
@@ -342,7 +346,7 @@ export function FacultyQrModal({
             className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2 transition-colors"
           >
             <RefreshCw className={`w-4 h-4 ${generating ? 'animate-spin' : ''}`} />
-            {expired ? 'Generate New 15s QR' : 'Regenerate 15s QR'}
+            {expired ? 'Generate New 30s QR' : 'Regenerate 30s QR'}
           </button>
           <button
             type="button"

@@ -27,6 +27,7 @@ import { FacultyQrModal } from '../components/FacultyQrModal';
 import {
   createAttendanceSession,
   deleteAttendanceSession,
+  listAllAttendanceRecords,
   listAttendanceSessions,
   listAuditLogs,
   listClasses,
@@ -110,6 +111,8 @@ export function FacultyDashboard() {
   const [students, setStudents] = useState<StudentRecord[]>([]);
   const [selectedSessionId, setSelectedSessionId] = useState<string>('');
   const [sessionRecords, setSessionRecords] = useState<AttendanceRecord[]>([]);
+  const [allRecords, setAllRecords] = useState<AttendanceRecord[]>([]);
+  const [belowPctFilter, setBelowPctFilter] = useState('');
   const [verificationLogs, setVerificationLogs] = useState<VerificationLog[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
 
@@ -140,7 +143,7 @@ export function FacultyDashboard() {
     setLoading(true);
     setError(null);
     try {
-      const [cls, rms, subs, tt, ses, stus, logs, audits] = await Promise.all([
+      const [cls, rms, subs, tt, ses, stus, logs, audits, allRecs] = await Promise.all([
         listClasses(),
         listClassrooms(),
         listSubjects(),
@@ -149,6 +152,7 @@ export function FacultyDashboard() {
         listStudents(),
         listVerificationLogs(),
         listAuditLogs().catch(() => []),
+        listAllAttendanceRecords().catch(() => []),
       ]);
       setClasses(cls);
       setClassrooms(rms);
@@ -168,6 +172,7 @@ export function FacultyDashboard() {
       setStudents(stus);
       setVerificationLogs(logs);
       setAuditLogs(audits);
+      setAllRecords(allRecs);
 
       setNewSubjectId((prev) =>
         prev && effectiveSubs.some((s) => s.id === prev) ? prev : effectiveSubs[0]?.id || '',
@@ -249,6 +254,71 @@ export function FacultyDashboard() {
       failedAttempts: sessionFailedLogs.length,
     };
   }, [classRoster, sessionRecords, sessionFailedLogs]);
+
+  const isSessionWindowOpen = useMemo(() => {
+    if (!selectedSession || selectedSession.status !== 'OPEN' || !serverTime) {
+      return { open: false, reason: selectedSession?.status !== 'OPEN' ? `Session is ${selectedSession?.status || 'CLOSED'}.` : 'Syncing server clock...' };
+    }
+    if (selectedSession.sessionDate !== serverTime.date) {
+      return {
+        open: false,
+        reason:
+          selectedSession.sessionDate > serverTime.date
+            ? `QR opens on ${selectedSession.sessionDate} at ${selectedSession.startTime} IST.`
+            : `QR window ended on ${selectedSession.sessionDate}.`,
+      };
+    }
+    const toMin = (hhmm: string) => {
+      const [h, m] = hhmm.split(':').map(Number);
+      return h * 60 + m;
+    };
+    const nowMin = toMin(serverTime.time);
+    const startMin = toMin(selectedSession.startTime);
+    const endMin = toMin(selectedSession.endTime);
+    if (nowMin < startMin) {
+      return { open: false, reason: `QR opens at ${selectedSession.startTime} IST (custom window ${selectedSession.startTime}–${selectedSession.endTime}).` };
+    }
+    if (nowMin >= endMin) {
+      return { open: false, reason: `QR window closed at ${selectedSession.endTime} IST.` };
+    }
+    return { open: true, reason: `QR open until ${selectedSession.endTime} IST.` };
+  }, [selectedSession, serverTime]);
+
+  const studentOverallStats = useMemo(() => {
+    const map = new Map<string, { present: number; absent: number; total: number; pct: number }>();
+    if (!selectedSession) return map;
+    const classSessionIds = new Set(
+      sessions
+        .filter(
+          (s) =>
+            s.classId === selectedSession.classId &&
+            s.status !== 'CANCELLED',
+        )
+        .map((s) => s.id),
+    );
+    const totalConducted = classSessionIds.size;
+    for (const stu of classRoster) {
+      const stuRecs = allRecords.filter(
+        (r) => r.studentId === stu.id && classSessionIds.has(r.sessionId),
+      );
+      const present = stuRecs.filter((r) => r.status === 'PRESENT').length;
+      const absent = Math.max(0, totalConducted - present);
+      const pct = totalConducted > 0 ? Math.round((present / totalConducted) * 100) : 0;
+      map.set(stu.id, { present, absent, total: totalConducted, pct });
+    }
+    return map;
+  }, [selectedSession, sessions, classRoster, allRecords]);
+
+  const filteredClassRoster = useMemo(() => {
+    const raw = belowPctFilter.trim();
+    if (!raw) return classRoster;
+    const threshold = Number(raw);
+    if (!Number.isFinite(threshold)) return classRoster;
+    return classRoster.filter((stu) => {
+      const st = studentOverallStats.get(stu.id);
+      return (st?.pct ?? 0) < threshold;
+    });
+  }, [classRoster, belowPctFilter, studentOverallStats]);
 
   const facultyTimetable = useMemo(() => {
     const activeFacId = facultyProfile?.id || facultyId;
@@ -805,12 +875,13 @@ export function FacultyDashboard() {
                     {selectedSession.status === 'OPEN' && (
                       <button
                         type="button"
-                        disabled={busyAction}
+                        disabled={busyAction || !isSessionWindowOpen.open}
                         onClick={() => setShowQrModal(true)}
-                        className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors"
+                        title={isSessionWindowOpen.reason}
+                        className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm transition-colors"
                       >
                         <QrCode className="w-3.5 h-3.5" />
-                        Generate 15s QR
+                        {isSessionWindowOpen.open ? 'Generate 30s QR' : 'QR Outside Window'}
                       </button>
                     )}
                     {selectedSession.status === 'OPEN' ? (
@@ -917,13 +988,37 @@ export function FacultyDashboard() {
                       Use quick roll-call buttons (P / A / E) to note attendance directly or click Audit Note for custom reason.
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => void loadSessionRoster(selectedSession.id)}
-                    className="text-xs text-blue-400 hover:underline"
-                  >
-                    Refresh Roster
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="flex items-center gap-1.5 text-xs text-slate-300 bg-[#0B1325] border border-slate-700 rounded-lg px-2.5 py-1">
+                      <span>Below</span>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={belowPctFilter}
+                        onChange={(e) => setBelowPctFilter(e.target.value)}
+                        placeholder="e.g. 75"
+                        className="w-16 bg-transparent text-white font-mono focus:outline-none"
+                      />
+                      <span>%</span>
+                    </label>
+                    {belowPctFilter && (
+                      <button
+                        type="button"
+                        onClick={() => setBelowPctFilter('')}
+                        className="text-xs text-slate-400 hover:text-white"
+                      >
+                        Clear
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => void loadSessionRoster(selectedSession.id)}
+                      className="text-xs text-blue-400 hover:underline"
+                    >
+                      Refresh Roster
+                    </button>
+                  </div>
                 </div>
 
                 {classRoster.length === 0 ? (
@@ -937,30 +1032,37 @@ export function FacultyDashboard() {
                         <tr>
                           <th className="py-2.5 pr-3 font-medium">USN</th>
                           <th className="py-2.5 pr-3 font-medium">Student</th>
-                          <th className="py-2.5 pr-3 font-medium">Biometrics</th>
+                          <th className="py-2.5 pr-3 font-medium">Present / Absent</th>
+                          <th className="py-2.5 pr-3 font-medium">%</th>
                           <th className="py-2.5 pr-3 font-medium">Status</th>
                           <th className="py-2.5 pr-3 font-medium">Method</th>
                           <th className="py-2.5 font-medium text-right">Note Attendance</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-800/70">
-                        {classRoster.map((stu) => {
+                        {filteredClassRoster.map((stu) => {
                           const rec = sessionRecords.find((r) => r.studentId === stu.id);
                           const status = rec?.status || 'ABSENT';
+                          const overall = studentOverallStats.get(stu.id) || { present: 0, absent: 0, total: 0, pct: 0 };
                           return (
                             <tr key={stu.id}>
                               <td className="py-3 pr-3 font-mono text-slate-300">{stu.usn}</td>
                               <td className="py-3 pr-3 font-medium text-white">{stu.fullName}</td>
+                              <td className="py-3 pr-3 font-mono text-[11px] text-slate-300 whitespace-nowrap">
+                                <span className="text-emerald-400">{overall.present}P</span> /{' '}
+                                <span className="text-rose-400">{overall.absent}A</span>
+                                <span className="text-slate-500"> ({overall.total})</span>
+                              </td>
                               <td
-                                className={`py-3 pr-3 font-mono text-[11px] ${
-                                  stu.enrollmentStatus === 'ENROLLED'
-                                    ? 'text-emerald-400'
-                                    : stu.enrollmentStatus === 'REVOKED'
-                                      ? 'text-rose-400'
-                                      : 'text-amber-300'
+                                className={`py-3 pr-3 font-mono font-semibold tabular-nums ${
+                                  overall.pct < 50
+                                    ? 'text-rose-400'
+                                    : overall.pct < 75
+                                      ? 'text-amber-300'
+                                      : 'text-emerald-400'
                                 }`}
                               >
-                                {stu.enrollmentStatus}
+                                {overall.pct}%
                               </td>
                               <td
                                 className={`py-3 pr-3 font-semibold ${

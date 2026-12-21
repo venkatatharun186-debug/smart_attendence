@@ -470,10 +470,10 @@ export function StudentPortal() {
                     <div className="space-y-0.5">
                       <p className="text-sm font-semibold text-white flex items-center gap-2">
                         <QrCode className="w-4 h-4 text-cyan-400" />
-                        Live 15-Second QR Attendance
+                        Live 30-Second QR Attendance
                       </p>
                       <p className="text-xs text-cyan-100/80">
-                        Scan your teacher&apos;s QR code (or enter the 6-digit code) within 15 seconds to be marked PRESENT.
+                        Scan your teacher&apos;s QR code (or enter the 6-digit code) within 30 seconds to be marked PRESENT.
                       </p>
                     </div>
                     <button
@@ -483,7 +483,7 @@ export function StudentPortal() {
                       className="min-h-[44px] px-5 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white text-xs font-semibold flex items-center justify-center gap-2 whitespace-nowrap shrink-0 transition-colors"
                     >
                       <QrCode className="w-4 h-4" />
-                      Scan 15s QR
+                      Scan 30s QR
                     </button>
                   </div>
                 </div>

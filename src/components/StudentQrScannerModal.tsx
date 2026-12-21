@@ -84,7 +84,7 @@ export function StudentQrScannerModal({
 
         if (!res.ok || !json.verified || !json.sessionId || !json.subjectId || !json.verificationReceipt) {
           throw new Error(
-            json.error || 'QR code expired (15-second limit) or is invalid.',
+            json.error || 'QR code expired (30-second limit) or is invalid.',
           );
         }
 
@@ -187,7 +187,7 @@ export function StudentQrScannerModal({
               QR Attendance Scanner
             </div>
             <h2 className="text-lg font-bold text-white mt-0.5">
-              Mark Attendance (15s Window)
+              Mark Attendance (30s Window)
             </h2>
             <p className="text-xs text-slate-400 mt-0.5 font-mono">
               {student.fullName} · {student.usn}
@@ -267,7 +267,7 @@ export function StudentQrScannerModal({
               <p className="text-[11px] text-amber-300/90 flex items-start gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>
-                  Each QR code is valid for <strong>15 seconds only</strong>. Students who do not mark within 15s are automatically marked <strong>ABSENT</strong>.
+                  Each QR code is valid for <strong>30 seconds only</strong>. Students who do not mark within 30s are automatically marked <strong>ABSENT</strong>.
                 </span>
               </p>
             </form>
@@ -278,7 +278,7 @@ export function StudentQrScannerModal({
           <div className="py-10 flex flex-col items-center justify-center gap-3 text-center">
             <Loader2 className="w-8 h-8 animate-spin text-cyan-400" />
             <p className="text-sm font-semibold text-white">
-              Validating 15-Second QR Token...
+              Validating 30-Second QR Token...
             </p>
             <p className="text-xs text-slate-400">
               Checking expiry and recording PRESENT status for {student.usn}.
@@ -294,7 +294,7 @@ export function StudentQrScannerModal({
                 MARKED PRESENT!
               </h3>
               <p className="text-xs text-emerald-200">
-                Verified inside the 15-second QR attendance window.
+                Verified inside the 30-second QR attendance window.
               </p>
             </div>
             <div className="rounded-xl bg-[#111C33] border border-slate-800 divide-y divide-slate-800 text-xs">
@@ -338,7 +338,7 @@ export function StudentQrScannerModal({
                 QR Attendance Failed
               </h3>
               <p className="text-xs text-rose-200 leading-relaxed">
-                {errorMessage || 'QR code expired (15-second limit) or invalid.'}
+                {errorMessage || 'QR code expired (30-second limit) or invalid.'}
               </p>
             </div>
             <div className="flex gap-3">

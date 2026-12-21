@@ -286,8 +286,8 @@ function verifySignedToken<T extends Record<string, unknown>>(token: string): T 
   }
 }
 
-// Single-use nonces, active liveness challenges, and 15-second QR attendance sessions
-const QR_VALIDITY_MS = 15_000;
+// Single-use nonces, active liveness challenges, and 30-second QR attendance sessions
+const QR_VALIDITY_MS = 30_000;
 interface QrAttendanceSession {
   qrId: string;
   shortCode: string;
@@ -639,19 +639,43 @@ async function startServer() {
     });
   });
 
-  // 15-Second QR Code Attendance Endpoints
+  // 30-Second QR Code Attendance Endpoints
   app.post('/api/qr/generate', requireFirebaseAuth, rateLimit(30, 60_000), (req: AuthRequest, res) => {
     const uid = req.user!.uid;
-    const { sessionId, classId, subjectId, classroomId } = req.body as {
+    const {
+      sessionId,
+      classId,
+      subjectId,
+      classroomId,
+      sessionDate,
+      startTime,
+      endTime,
+      status,
+    } = req.body as {
       sessionId?: string;
       classId?: string;
       subjectId?: string;
       classroomId?: string;
+      sessionDate?: string;
+      startTime?: string;
+      endTime?: string;
+      status?: string;
     };
 
     if (!sessionId || !classId || !subjectId || !classroomId) {
       res.status(400).json({ error: 'sessionId, classId, subjectId, and classroomId are required.' });
       return;
+    }
+
+    if (sessionDate && startTime && endTime && status) {
+      const windowCheck = validateSessionWindow({ sessionDate, startTime, endTime, status });
+      if (!windowCheck.permitted) {
+        res.status(403).json({
+          error: windowCheck.message,
+          state: windowCheck.state,
+        });
+        return;
+      }
     }
 
     // Prune stale QR sessions older than 10 minutes
@@ -707,7 +731,7 @@ async function startServer() {
       classId,
       issuedAt,
       expiresAt,
-      durationSeconds: 15,
+      durationSeconds: 30,
     });
   });
 
@@ -795,7 +819,7 @@ async function startServer() {
       res.status(403).json({
         verified: false,
         failedStage: 'QR_EXPIRED_OR_INVALID',
-        error: 'QR code expired (15-second limit) or is invalid. You have been marked ABSENT unless faculty re-opens attendance.',
+        error: 'QR code expired (30-second limit) or is invalid. You have been marked ABSENT unless faculty re-opens attendance.',
       });
       return;
     }
@@ -805,7 +829,7 @@ async function startServer() {
       res.status(403).json({
         verified: false,
         failedStage: 'QR_EXPIRED',
-        error: 'QR code expired (valid for 15 seconds only). Attendance window is closed.',
+        error: 'QR code expired (valid for 30 seconds only). Attendance window is closed.',
       });
       return;
     }

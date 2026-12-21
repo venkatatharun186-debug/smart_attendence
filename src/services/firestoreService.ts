@@ -1539,7 +1539,7 @@ export async function finalizeSessionAbsentStudents(data: {
           subjectId: data.session.subjectId,
           status: 'ABSENT',
           verificationStatus: 'MANUAL_OVERRIDE',
-          correctionReason: 'Auto-marked ABSENT after 15-second QR window expired',
+          correctionReason: 'Auto-marked ABSENT after 30-second QR window expired',
           correctedBy: actorUid,
           markedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
@@ -1554,7 +1554,7 @@ export async function finalizeSessionAbsentStudents(data: {
       action: 'QR_AUTO_MARK_ABSENT',
       entityType: 'attendance_session',
       entityId: data.session.id,
-      reason: `15-second QR expired: ${presentCount} present, ${missingStudents.length} auto-marked ABSENT.`,
+      reason: `30-second QR expired: ${presentCount} present, ${missingStudents.length} auto-marked ABSENT.`,
     });
 
     return { markedAbsent: missingStudents.length, presentCount };
