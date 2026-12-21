@@ -83,7 +83,7 @@ service cloud.firestore {
 
     function isValidClassroom(data) {
       return data.keys().hasAll(['roomName', 'floor', 'beaconUuid', 'major', 'minor', 'rssiThreshold', 'status', 'createdAt']) &&
-        data.keys().hasOnly(['roomName', 'floor', 'departmentId', 'dimensions', 'beaconId', 'beaconConfigStatus', 'beaconUuid', 'major', 'minor', 'rssiThreshold', 'status', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['roomName', 'floor', 'departmentId', 'dimensions', 'beaconId', 'beaconConfigStatus', 'beaconUuid', 'major', 'minor', 'rssiThreshold', 'latitude', 'longitude', 'geofenceRadiusMeters', 'status', 'createdAt', 'updatedAt']) &&
         data.roomName is string && data.roomName.size() >= 1 && data.roomName.size() <= 64 &&
         data.floor is string && data.floor.size() >= 1 && data.floor.size() <= 40 &&
         (!('departmentId' in data) || data.departmentId == '' || isValidId(data.departmentId)) &&
