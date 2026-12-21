@@ -871,6 +871,60 @@ async function startServer() {
     });
   });
 
+  // Two-Way QR + Face Verification endpoint
+  app.post('/api/qr/verify-face', requireFirebaseAuth, rateLimit(30, 60_000), async (req: AuthRequest, res) => {
+    if (req.rawToken) {
+      await syncSecurityThresholdsFromFirestore(req.rawToken);
+    }
+    const { studentId, liveEmbedding, storedTemplate } = req.body as {
+      studentId?: string;
+      liveEmbedding?: number[];
+      storedTemplate?: {
+        encryptedEmbedding: string;
+        iv: string;
+        authTag: string;
+        modelVersion?: string;
+      };
+    };
+
+    if (!studentId || !Array.isArray(liveEmbedding) || !storedTemplate) {
+      res.status(400).json({ verified: false, error: 'Missing face verification payload.' });
+      return;
+    }
+
+    let registeredEmbedding: number[];
+    try {
+      registeredEmbedding = decryptEmbedding(
+        storedTemplate.encryptedEmbedding,
+        storedTemplate.iv,
+        storedTemplate.authTag,
+      );
+    } catch {
+      res.status(400).json({
+        verified: false,
+        error: 'Could not decrypt enrolled face template. Please re-enroll your face.',
+      });
+      return;
+    }
+
+    const similarityScore = Number(cosineSimilarity(liveEmbedding, registeredEmbedding).toFixed(4));
+    if (similarityScore < configurableFaceThreshold) {
+      res.status(403).json({
+        verified: false,
+        similarityScore,
+        threshold: configurableFaceThreshold,
+        error: `Face does not match enrolled student photo (similarity ${similarityScore.toFixed(2)}, required ${configurableFaceThreshold.toFixed(2)}).`,
+      });
+      return;
+    }
+
+    res.json({
+      verified: true,
+      similarityScore,
+      threshold: configurableFaceThreshold,
+    });
+  });
+
   // Step 6: Start Randomized Liveness Challenge
   app.post('/api/liveness/start', requireFirebaseAuth, rateLimit(25, 60_000), async (req: AuthRequest, res) => {
     if (req.rawToken) {

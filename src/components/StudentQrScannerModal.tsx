@@ -7,13 +7,22 @@ import {
   KeyRound,
   Loader2,
   QrCode,
+  ScanFace,
   ShieldAlert,
   ShieldCheck,
   X,
 } from 'lucide-react';
 import { authFetch } from '../lib/firebase';
-import { markVerifiedAttendanceRecord } from '../services/firestoreService';
-import type { StudentRecord } from '../types/attendance';
+import {
+  getStudentFaceEmbedding,
+  markVerifiedAttendanceRecord,
+} from '../services/firestoreService';
+import {
+  analyzeVideoFrame,
+  extractBiometricEmbedding,
+  getFaceLandmarker,
+} from '../services/faceVision';
+import type { FaceEmbeddingDoc, StudentRecord } from '../types/attendance';
 
 interface Props {
   student: StudentRecord;
@@ -22,19 +31,36 @@ interface Props {
   onMarked: () => Promise<void>;
 }
 
+interface PendingQrResult {
+  sessionId: string;
+  classId: string;
+  subjectId: string;
+  verifiedAt: string;
+  verificationReceipt: string;
+}
+
 export function StudentQrScannerModal({
   student,
   uid,
   onClose,
   onMarked,
 }: Props) {
-  const [stage, setStage] = useState<'SCAN' | 'VERIFYING' | 'SUCCESS' | 'FAILED'>('SCAN');
+  const [stage, setStage] = useState<
+    'SCAN' | 'VERIFYING' | 'FACE_CHECK' | 'SUCCESS' | 'FAILED'
+  >('SCAN');
   const [manualCode, setManualCode] = useState('');
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [faceStatus, setFaceStatus] = useState('Initializing front camera...');
+  const [capturingFace, setCapturingFace] = useState(false);
+  const [pendingQr, setPendingQr] = useState<PendingQrResult | null>(null);
+  const [storedTemplate, setStoredTemplate] = useState<FaceEmbeddingDoc | null>(
+    null,
+  );
   const [verifiedInfo, setVerifiedInfo] = useState<{
     sessionId: string;
     verifiedAt: string;
+    similarityScore?: number;
   } | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
@@ -82,28 +108,35 @@ export function StudentQrScannerModal({
           error?: string;
         };
 
-        if (!res.ok || !json.verified || !json.sessionId || !json.subjectId || !json.verificationReceipt) {
+        if (
+          !res.ok ||
+          !json.verified ||
+          !json.sessionId ||
+          !json.subjectId ||
+          !json.verificationReceipt
+        ) {
           throw new Error(
             json.error || 'QR code expired (30-second limit) or is invalid.',
           );
         }
 
-        await markVerifiedAttendanceRecord({
-          studentId: student.id,
-          uid,
+        // Fetch student's enrolled face template for two-way verification
+        const template = await getStudentFaceEmbedding(student.id);
+        if (!template || template.enrollmentStatus !== 'ENROLLED') {
+          throw new Error(
+            'QR verified, but no face photo is enrolled yet. Go to Profile & Biometrics and enroll your face first for two-way verification.',
+          );
+        }
+
+        setPendingQr({
           sessionId: json.sessionId,
           classId: json.classId || student.classId,
           subjectId: json.subjectId,
+          verifiedAt: json.verifiedAt || new Date().toISOString(),
           verificationReceipt: json.verificationReceipt,
         });
-
-        setVerifiedInfo({
-          sessionId: json.sessionId,
-          verifiedAt: json.verifiedAt || new Date().toISOString(),
-        });
-
-        await onMarked();
-        setStage('SUCCESS');
+        setStoredTemplate(template);
+        setStage('FACE_CHECK');
       } catch (err) {
         setErrorMessage(
           err instanceof Error ? err.message : 'QR verification failed.',
@@ -111,9 +144,10 @@ export function StudentQrScannerModal({
         setStage('FAILED');
       }
     },
-    [student.id, student.classId, uid, stopCamera, onMarked],
+    [student.id, student.classId, stopCamera],
   );
 
+  // Back camera QR scanning
   useEffect(() => {
     if (stage !== 'SCAN') return;
     let active = true;
@@ -123,7 +157,11 @@ export function StudentQrScannerModal({
       setCameraError(null);
       try {
         const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } },
+          video: {
+            facingMode: { ideal: 'environment' },
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+          },
           audio: false,
         });
         if (!active) {
@@ -154,9 +192,14 @@ export function StudentQrScannerModal({
           if (ctx) {
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
             const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const code = jsQR(imageData.data, imageData.width, imageData.height, {
-              inversionAttempts: 'dontInvert',
-            });
+            const code = jsQR(
+              imageData.data,
+              imageData.width,
+              imageData.height,
+              {
+                inversionAttempts: 'dontInvert',
+              },
+            );
             if (code && code.data) {
               void verifyQrInput(code.data);
               return;
@@ -177,6 +220,143 @@ export function StudentQrScannerModal({
     };
   }, [stage, stopCamera, verifyQrInput]);
 
+  // Front camera for Step 2: Face Match
+  useEffect(() => {
+    if (stage !== 'FACE_CHECK') return;
+    let active = true;
+
+    const startFrontCamera = async () => {
+      setCameraError(null);
+      setFaceStatus('Loading face verification model...');
+      try {
+        await getFaceLandmarker();
+        const stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            facingMode: { ideal: 'user' },
+            width: { ideal: 640 },
+            height: { ideal: 480 },
+          },
+          audio: false,
+        });
+        if (!active) {
+          stream.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        streamRef.current = stream;
+        if (videoRef.current) {
+          videoRef.current.srcObject = stream;
+          await videoRef.current.play();
+        }
+        setFaceStatus('Look straight at the camera and tap Verify Face.');
+      } catch (err) {
+        if (!active) return;
+        setCameraError(
+          err instanceof Error
+            ? `Front camera unavailable: ${err.message}`
+            : 'Front camera unavailable for face verification.',
+        );
+      }
+    };
+
+    void startFrontCamera();
+
+    return () => {
+      active = false;
+      stopCamera();
+    };
+  }, [stage, stopCamera]);
+
+  const handleCaptureAndMatchFace = useCallback(async () => {
+    const video = videoRef.current;
+    if (!video || !pendingQr || !storedTemplate || capturingFace) return;
+    setCapturingFace(true);
+    setFaceStatus('Checking face match against enrolled student photo...');
+
+    try {
+      const landmarker = await getFaceLandmarker();
+      const offscreenCanvas = canvasRef.current || document.createElement('canvas');
+      const analysis = analyzeVideoFrame(
+        landmarker,
+        video,
+        performance.now(),
+        offscreenCanvas,
+      );
+      if (analysis.faceCount === 0 || !analysis.landmarks) {
+        setFaceStatus('No face detected. Position your face inside the camera and retry.');
+        setCapturingFace(false);
+        return;
+      }
+      if (analysis.faceCount > 1) {
+        setFaceStatus('Multiple faces detected. Only the student should be visible.');
+        setCapturingFace(false);
+        return;
+      }
+
+      const liveEmbedding = extractBiometricEmbedding(
+        video,
+        analysis.landmarks,
+        offscreenCanvas,
+      );
+      if (!liveEmbedding || liveEmbedding.length === 0) {
+        setFaceStatus('Could not extract face features. Try better lighting and retry.');
+        setCapturingFace(false);
+        return;
+      }
+
+      const res = await authFetch('/api/qr/verify-face', {
+        method: 'POST',
+        body: JSON.stringify({
+          studentId: student.id,
+          liveEmbedding,
+          storedTemplate: {
+            encryptedEmbedding: storedTemplate.encryptedEmbedding,
+            iv: storedTemplate.iv,
+            authTag: storedTemplate.authTag,
+            modelVersion: storedTemplate.modelVersion,
+          },
+        }),
+      });
+      const json = (await res.json()) as {
+        verified?: boolean;
+        similarityScore?: number;
+        error?: string;
+      };
+
+      if (!res.ok || !json.verified) {
+        throw new Error(
+          json.error || 'Face does not match the enrolled student photo.',
+        );
+      }
+
+      stopCamera();
+      await markVerifiedAttendanceRecord({
+        studentId: student.id,
+        uid,
+        sessionId: pendingQr.sessionId,
+        classId: pendingQr.classId,
+        subjectId: pendingQr.subjectId,
+        verificationReceipt: pendingQr.verificationReceipt,
+      });
+
+      setVerifiedInfo({
+        sessionId: pendingQr.sessionId,
+        verifiedAt: pendingQr.verifiedAt,
+        similarityScore: json.similarityScore,
+      });
+
+      await onMarked();
+      setStage('SUCCESS');
+    } catch (err) {
+      stopCamera();
+      setErrorMessage(
+        err instanceof Error ? err.message : 'Face verification failed.',
+      );
+      setStage('FAILED');
+    } finally {
+      setCapturingFace(false);
+    }
+  }, [pendingQr, storedTemplate, student.id, uid, capturingFace, stopCamera, onMarked]);
+
   return (
     <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
       <div className="w-full max-w-md rounded-2xl bg-[#0F192E] border border-cyan-500/30 p-6 space-y-5 my-auto shadow-2xl">
@@ -184,10 +364,12 @@ export function StudentQrScannerModal({
           <div>
             <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-cyan-400 uppercase tracking-wider">
               <QrCode className="w-3.5 h-3.5" />
-              QR Attendance Scanner
+              Two-Way QR + Face Verification
             </div>
             <h2 className="text-lg font-bold text-white mt-0.5">
-              Mark Attendance (30s Window)
+              {stage === 'FACE_CHECK'
+                ? 'Step 2: Face Match Check'
+                : 'Step 1: Scan QR (30s Window)'}
             </h2>
             <p className="text-xs text-slate-400 mt-0.5 font-mono">
               {student.fullName} · {student.usn}
@@ -251,7 +433,9 @@ export function StudentQrScannerModal({
                     inputMode="numeric"
                     maxLength={6}
                     value={manualCode}
-                    onChange={(e) => setManualCode(e.target.value.replace(/\D/g, ''))}
+                    onChange={(e) =>
+                      setManualCode(e.target.value.replace(/\D/g, ''))
+                    }
                     placeholder="e.g. 482910"
                     className="flex-1 min-h-[44px] px-3.5 rounded-xl bg-[#070D1A] border border-slate-700 text-sm font-mono tracking-widest text-white focus:outline-none focus:border-cyan-500"
                   />
@@ -260,14 +444,16 @@ export function StudentQrScannerModal({
                     disabled={manualCode.length !== 6}
                     className="min-h-[44px] px-5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-40 text-white text-xs font-semibold transition-colors"
                   >
-                    Submit
+                    Next
                   </button>
                 </div>
               </label>
               <p className="text-[11px] text-amber-300/90 flex items-start gap-1.5">
                 <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                 <span>
-                  Each QR code is valid for <strong>30 seconds only</strong>. Students who do not mark within 30s are automatically marked <strong>ABSENT</strong>.
+                  Each QR code is valid for <strong>30 seconds only</strong>.
+                  After scanning, your face must also match your enrolled photo
+                  to mark <strong>PRESENT</strong>.
                 </span>
               </p>
             </form>
@@ -281,8 +467,54 @@ export function StudentQrScannerModal({
               Validating 30-Second QR Token...
             </p>
             <p className="text-xs text-slate-400">
-              Checking expiry and recording PRESENT status for {student.usn}.
+              Checking expiry and preparing face match verification.
             </p>
+          </div>
+        )}
+
+        {stage === 'FACE_CHECK' && (
+          <div className="space-y-4">
+            <div className="p-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Step 1 passed — QR code verified!</span>
+            </div>
+
+            <div className="relative rounded-2xl overflow-hidden bg-black aspect-square max-h-72 mx-auto border border-cyan-500/40 flex items-center justify-center">
+              {cameraError ? (
+                <div className="p-6 text-center space-y-2 text-xs text-rose-200">
+                  <Camera className="w-8 h-8 text-rose-400 mx-auto" />
+                  <p>{cameraError}</p>
+                </div>
+              ) : (
+                <>
+                  <video
+                    ref={videoRef}
+                    muted
+                    playsInline
+                    className="w-full h-full object-cover scale-x-[-1]"
+                  />
+                  <div className="pointer-events-none absolute inset-0 flex items-center justify-center">
+                    <div className="w-44 h-56 rounded-[50%] border-2 border-cyan-400" />
+                  </div>
+                </>
+              )}
+            </div>
+
+            <p className="text-xs text-center text-slate-300">{faceStatus}</p>
+
+            <button
+              type="button"
+              disabled={capturingFace || Boolean(cameraError)}
+              onClick={() => void handleCaptureAndMatchFace()}
+              className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white text-sm font-semibold flex items-center justify-center gap-2"
+            >
+              {capturingFace ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <ScanFace className="w-4 h-4" />
+              )}
+              {capturingFace ? 'Matching Face...' : 'Verify Face & Mark Present'}
+            </button>
           </div>
         )}
 
@@ -294,7 +526,7 @@ export function StudentQrScannerModal({
                 MARKED PRESENT!
               </h3>
               <p className="text-xs text-emerald-200">
-                Verified inside the 30-second QR attendance window.
+                Two-way verification passed (30s QR + Face Match).
               </p>
             </div>
             <div className="rounded-xl bg-[#111C33] border border-slate-800 divide-y divide-slate-800 text-xs">
@@ -306,6 +538,14 @@ export function StudentQrScannerModal({
                 <span className="text-slate-400">USN</span>
                 <span className="text-white font-mono">{student.usn}</span>
               </div>
+              {typeof verifiedInfo.similarityScore === 'number' && (
+                <div className="flex justify-between p-3">
+                  <span className="text-slate-400">Face Match Score</span>
+                  <span className="text-emerald-400 font-mono font-bold">
+                    {Math.round(verifiedInfo.similarityScore * 100)}%
+                  </span>
+                </div>
+              )}
               <div className="flex justify-between p-3">
                 <span className="text-slate-400">Status</span>
                 <span className="text-emerald-400 font-bold">PRESENT</span>
@@ -335,10 +575,10 @@ export function StudentQrScannerModal({
             <div className="p-5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-center space-y-2">
               <ShieldAlert className="w-10 h-10 text-rose-400 mx-auto" />
               <h3 className="text-base font-bold text-white">
-                QR Attendance Failed
+                Verification Failed
               </h3>
               <p className="text-xs text-rose-200 leading-relaxed">
-                {errorMessage || 'QR code expired (30-second limit) or invalid.'}
+                {errorMessage || 'QR code expired (30-second limit) or face mismatch.'}
               </p>
             </div>
             <div className="flex gap-3">
@@ -354,12 +594,14 @@ export function StudentQrScannerModal({
                 onClick={() => {
                   submittedRef.current = false;
                   setManualCode('');
+                  setPendingQr(null);
+                  setStoredTemplate(null);
                   setErrorMessage(null);
                   setStage('SCAN');
                 }}
                 className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white text-sm font-semibold"
               >
-                Scan Again
+                Try Again
               </button>
             </div>
           </div>
