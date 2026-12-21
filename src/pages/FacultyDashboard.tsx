@@ -208,8 +208,12 @@ export function FacultyDashboard() {
       return;
     }
     try {
-      const recs = await listSessionAttendanceRecords(sessionId);
+      const [recs, allRecs] = await Promise.all([
+        listSessionAttendanceRecords(sessionId),
+        listAllAttendanceRecords().catch(() => null),
+      ]);
       setSessionRecords(recs);
+      if (allRecs) setAllRecords(allRecs);
     } catch (err) {
       setError(formatError(err, 'Unable to fetch session attendance.'));
     }
